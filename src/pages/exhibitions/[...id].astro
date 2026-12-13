@@ -1,0 +1,83 @@
+---
+import { getImage } from 'astro:assets';
+import { getCollection } from 'astro:content';
+import Base from '../../layouts/Base.astro';
+import Frame from '../../components/Frame.astro';
+import { fmt, roman, shapeOf } from '../../lib';
+
+export async function getStaticPaths() {
+  const all = (await getCollection('exhibitions', ({ data }) => !data.draft))
+    .sort((a, b) => a.data.date.valueOf() - b.data.date.valueOf());
+  return all.map((e, i) => ({ params: { id: e.id }, props: { e, no: i + 1 } }));
+}
+
+const { e, no } = Astro.props;
+const { title, caption, date, photos } = e.data;
+const cover = photos[e.data.cover] ?? photos[0];
+const og = await getImage({ src: cover.src, width: 1200, format: 'jpg' });
+const large = await Promise.all(photos.map((p) => getImage({ src: p.src, width: 2200, format: 'webp' })));
+const lightboxData = photos.map((p, i) => ({ src: large[i].src, alt: p.alt, label: `No. ${i + 1}${p.title ? ' · ' + p.title : ''}` }));
+const base = import.meta.env.BASE_URL;
+
+// Hang plan: the first piece is the centrepiece, the rest alternate sizes by shape.
+const counts: Record<string, number> = {};
+const pieces = photos.map((p, i) => {
+  const shape = shapeOf(p.src.width, p.src.height);
+  counts[shape] = (counts[shape] ?? 0) + 1;
+  const cls = i === 0 && photos.length > 1 ? `feature ${shape}` : `${shape}${counts[shape] % 2 === 0 ? ' alt' : ''}`;
+  const sizes = i === 0 ? '(min-width: 48rem) 64rem, 100vw' : '(min-width: 48rem) 40rem, 100vw';
+  return { p, i, cls, sizes };
+});
+---
+<Base title={title} description={caption} image={og.src}>
+  <section class="wall-text wrap">
+    <span class="small-caps">Exhibition {roman(no)} · {fmt(date)} · {photos.length} {photos.length === 1 ? 'work' : 'works'}</span>
+    <h1>{title}</h1>
+    <p>{caption}</p>
+    <hr class="rule" />
+  </section>
+
+  <section class="hang wrap">
+    {pieces.map(({ p, i, cls, sizes }) => (
+      <figure class={`piece ${cls}`} style={`animation-delay:${i * 80}ms`}>
+        <Frame src={p.src} alt={p.alt} sizes={sizes} index={i} eager={i < 2} zoom />
+        <figcaption class="placard"><b>{p.title ?? `Untitled ${roman(i + 1)}`}</b>No. {i + 1} · {title}</figcaption>
+      </figure>
+    ))}
+  </section>
+
+  <nav class="exit"><a href={base}>← Back to all exhibitions</a></nav>
+
+  <dialog class="lightbox" aria-label="Photo viewer">
+    <div class="lb-inner">
+      <img alt="" />
+      <div class="lb-caption"></div>
+    </div>
+    <button class="lb-btn lb-close" type="button" aria-label="Close">✕</button>
+    <button class="lb-btn lb-prev" type="button" aria-label="Previous photo">←</button>
+    <button class="lb-btn lb-next" type="button" aria-label="Next photo">→</button>
+  </dialog>
+
+  <script is:inline define:vars={{ lightboxData }}>
+    const dlg = document.querySelector('dialog.lightbox');
+    const img = dlg.querySelector('img');
+    const cap = dlg.querySelector('.lb-caption');
+    let cur = 0;
+    const show = (i) => {
+      cur = (i + lightboxData.length) % lightboxData.length;
+      const d = lightboxData[cur];
+      img.src = d.src; img.alt = d.alt; cap.textContent = d.label;
+    };
+    document.querySelectorAll('.mat-btn').forEach((b) =>
+      b.addEventListener('click', () => { show(Number(b.dataset.index)); dlg.showModal(); }));
+    dlg.querySelector('.lb-close').addEventListener('click', () => dlg.close());
+    dlg.querySelector('.lb-prev').addEventListener('click', () => show(cur - 1));
+    dlg.querySelector('.lb-next').addEventListener('click', () => show(cur + 1));
+    dlg.addEventListener('click', (ev) => { if (ev.target === dlg || ev.target.classList.contains('lb-inner')) dlg.close(); });
+    dlg.addEventListener('keydown', (ev) => {
+      if (ev.key === 'ArrowLeft') show(cur - 1);
+      if (ev.key === 'ArrowRight') show(cur + 1);
+    });
+    if (lightboxData.length < 2) dlg.querySelectorAll('.lb-prev, .lb-next').forEach((b) => b.hidden = true);
+  </script>
+</Base>

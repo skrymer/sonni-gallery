@@ -1,0 +1,17 @@
+---
+import { Image } from 'astro:assets';
+import type { ImageMetadata } from 'astro';
+interface Props { src: ImageMetadata; alt: string; sizes: string; widths?: number[]; index?: number; eager?: boolean; zoom?: boolean }
+const { src, alt, sizes, widths = [500, 900, 1400, 2000], index, eager = false, zoom = false } = Astro.props;
+---
+<div class="framed">
+  <div class="frame">
+    <div class="mat">
+      {zoom
+        ? <button class="mat-btn" type="button" data-index={index} aria-label={`View larger: ${alt}`}>
+            <Image src={src} alt={alt} widths={widths} sizes={sizes} loading={eager ? 'eager' : 'lazy'} />
+          </button>
+        : <Image src={src} alt={alt} widths={widths} sizes={sizes} loading={eager ? 'eager' : 'lazy'} />}
+    </div>
+  </div>
+</div>

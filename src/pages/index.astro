@@ -1,0 +1,47 @@
+---
+import { getCollection } from 'astro:content';
+import Base from '../layouts/Base.astro';
+import Frame from '../components/Frame.astro';
+import { fmt, roman } from '../lib';
+
+const all = (await getCollection('exhibitions', ({ data }) => !data.draft))
+  .sort((a, b) => a.data.date.valueOf() - b.data.date.valueOf());
+const numbered = all.map((e, i) => ({ e, no: i + 1 })).reverse();
+const base = import.meta.env.BASE_URL;
+---
+<Base>
+  <section class="foyer wrap">
+    <span class="small-caps">Photographs</span>
+    <h1>The <em>small</em> gallery</h1>
+    <p>Little exhibitions of things I notice: the garden, a tree, a cat, a view. Each one a handful of photographs around a single theme.</p>
+    <hr class="rule" />
+  </section>
+  <section class="wrap">
+    {numbered.length > 0 ? (
+      <ol class="rooms">
+        {numbered.map(({ e, no }) => {
+          const cover = e.data.photos[e.data.cover] ?? e.data.photos[0];
+          return (
+            <li>
+              <a class="room" href={`${base}exhibitions/${e.id}/`}>
+                <Frame src={cover.src} alt={cover.alt} sizes="(min-width: 52rem) 40rem, 100vw" />
+                <div class="room-text">
+                  <span class="small-caps">Exhibition {roman(no)} · {fmt(e.data.date)} · {e.data.photos.length} works</span>
+                  <h2>{e.data.title}</h2>
+                  <p>{e.data.caption}</p>
+                  <span class="enter">Enter the room →</span>
+                </div>
+              </a>
+            </li>
+          );
+        })}
+      </ol>
+    ) : (
+      <div class="empty-room">
+        <div class="blank" aria-hidden="true"></div>
+        <span class="small-caps">Opening soon</span>
+        <p>The first exhibition is being hung.</p>
+      </div>
+    )}
+  </section>
+</Base>
